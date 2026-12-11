@@ -1,4 +1,4 @@
-# KẾ HOẠCH DỰ ÁN: ÁP DỤNG CÁC THUẬT TOÁN PHÂN LOẠI DỰ ĐOÁN NGUY CƠ MẮC BỆNH TIM
+# KẾ HOẠCH DỰ ÁN: ÁP DỤNG THUẬT TOÁN CÂY QUYẾT ĐỊNH DỰ ĐOÁN NGUY CƠ MẮC BỆNH TIM
 
 > Môn: Kho dữ liệu và Khai phá dữ liệu · **Thời hạn: 8 ngày** · **Nhóm 3 người** · Dữ liệu: **Kaggle Heart Failure Prediction (918 mẫu)** · Công cụ: **Python + Jupyter Notebook** (chọn Python thay cho Weka, theo đề: "chọn 1 trong 2")
 
@@ -6,7 +6,7 @@
 
 - **Bài toán:** phân lớp nhị phân – dự đoán có/không có bệnh tim từ các chỉ số lâm sàng.
 - **Kỹ thuật khai phá:** Phân lớp (Classification).
-- **Mục tiêu:** so sánh 4 thuật toán (LR, Decision Tree, Random Forest, SVM), chọn mô hình tốt nhất. Ưu tiên **Recall** (hạn chế bỏ sót người bệnh), kèm F1 và ROC-AUC.
+- **Mục tiêu:** tập trung phân tích sâu **1 thuật toán duy nhất là Cây quyết định (Decision Tree – CART)** qua 3 chiến lược (cây mặc định chưa cắt tỉa, tiền cắt tỉa với `GridSearchCV`, hậu cắt tỉa với `ccp_alpha`), chọn cấu hình tối ưu và rút trích luật `IF-ELSE` diễn giải y khoa. Ưu tiên **Recall** (hạn chế bỏ sót người bệnh), kèm F1 và ROC-AUC.
 - **Sản phẩm:** 4 notebook, báo cáo tiểu luận đúng cấu trúc đề, slide, bộ câu hỏi vấn đáp.
 - **Phạm vi:** không làm Weka. Mục 4 của đề được thay bằng giới thiệu Python và các thư viện (scikit-learn, pandas...), các bước khai phá trên Jupyter, kết quả và phân tích.
 
@@ -17,7 +17,7 @@
 | 1. Giới thiệu CSDL | Nguồn Kaggle, số mẫu, số thuộc tính, ý nghĩa thuộc tính | Notebook 01 |
 | 2.1 Lấy mẫu | Stratified split, Stratified K-Fold | Notebook 02 |
 | 2.2 Làm sạch | Thiếu/sai kiểu, nhiễu, chuẩn hóa, chuyển đổi giá trị | Notebook 02 |
-| 3. Kỹ thuật khai phá | Lý thuyết phân lớp; ý tưởng, input, output, các bước từng thuật toán | Báo cáo + Notebook 03 |
+| 3. Kỹ thuật khai phá | Lý thuyết phân lớp; ý tưởng, input, output, các bước thuật toán Cây quyết định (Gini/Entropy, cắt tỉa) | Báo cáo + Notebook 03 |
 | 4. Công cụ | Giới thiệu Python/scikit-learn, các bước, kết quả, phân tích | Notebook 03–04 + báo cáo |
 | 5. Tài liệu tham khảo | Danh sách trích dẫn | Báo cáo |
 
@@ -80,40 +80,39 @@ Thư viện (xem `requirements.txt`): `pandas, numpy, matplotlib, seaborn, sciki
 - **Lấy mẫu:** `train_test_split(test_size=0.2, stratify=y, random_state=42)`; đánh giá bằng **Stratified K-Fold (k=5, có thể lặp)**. Với 918 mẫu, CV cho ước lượng ổn định hơn một lần chia. Nhãn khá cân bằng (55/45) nên không cần SMOTE (chỉ thử như phần tùy chọn).
 - **Thiếu/sai kiểu:** dữ liệu không có NaN nên phải phát hiện thiếu ẩn: `Cholesterol = 0` (172 dòng) và `RestingBP = 0` (1 dòng) → chuyển thành NaN, thêm cột cờ `Cholesterol_missing`. Đã so sánh bằng CV trên train: xóa dòng (mất 17,6% dữ liệu và lệch tỉ lệ nhãn 55,3% → 47,9%), median (có/không cờ), KNN Imputer. **Chọn: median + cờ** (không dùng median theo nhãn vì gây rò rỉ nhãn). `Oldpeak < 0` (13 dòng) giữ nguyên.
 - **Nhiễu:** đã kiểm tra IQR và Z-score trên `Age, RestingBP, Cholesterol, MaxHR, Oldpeak`; **giữ** các ngoại lai vì là ca lâm sàng hợp lệ (đa số là ca bệnh), xóa sẽ làm tăng False Negative.
-- **Chuẩn hóa:** StandardScaler cho 5 biến số (cần cho LR, SVM).
+- **Chuẩn hóa thang đo:** Vì thuật toán duy nhất là Cây quyết định (chia ngưỡng từng biến độc lập, bất biến với phép biến đổi đơn điệu), **bỏ `StandardScaler`** để giữ nguyên đơn vị lâm sàng thực (`tuổi`, `mm Hg`, `mg/dl`, `bpm`), giúp cây ở NB03 xuất luật trực quan. (Trong báo cáo nêu rõ lý do kỹ thuật không cần chuẩn hóa thang đo cho cây quyết định).
 - **Chuyển đổi:** One-Hot cho `ChestPainType, RestingECG, ST_Slope`; mã hóa 0/1 cho `Sex, ExerciseAngina` (nhãn đã là nhị phân).
 - Toàn bộ dùng `Pipeline` + `ColumnTransformer` (19 đặc trưng đầu ra), fit trên train để **tránh rò rỉ dữ liệu**. Chia train/test 734/184 (stratified, `random_state=42`). Xuất `heart_clean.csv`, `train_clean.csv`, `test_clean.csv`, `preprocessor_*.joblib`.
 
-### Notebook 03 – Xây dựng mô hình
-Đã thực hiện **4 thuật toán** đại diện cho 4 họ phương pháp (KNN và Naive Bayes không đưa vào):
+### Notebook 03 – Xây dựng mô hình (Cây quyết định)
+Tập trung chuyên sâu vào **1 thuật toán duy nhất: Decision Tree (CART)** và so sánh 3 chiến lược cấu hình trên `RepeatedStratifiedKFold (5×3)`:
 
-| # | Thuật toán | Lý do |
+| # | Biến thể Cây quyết định | Mục đích |
 |---|---|---|
-| 1 | Logistic Regression | Baseline tuyến tính, dễ diễn giải |
-| 2 | Decision Tree | Dễ giải thích, rút được luật IF-ELSE |
-| 3 | Random Forest | Ensemble bagging |
-| 4 | SVM (RBF) | Biên phi tuyến, tốt trên dữ liệu vừa/nhỏ |
+| 1 | **Baseline (Unpruned)** | Cây mặc định (`max_depth=None`) để minh họa mức độ overfitting khi không giới hạn |
+| 2 | **Pre-pruning (`GridSearchCV`)** | Tinh chỉnh `criterion` (`gini`/`entropy`), `max_depth`, `min_samples_split`, `min_samples_leaf`, `class_weight` (`None`/`balanced`) với `refit="f1"` |
+| 3 | **Post-pruning (`ccp_alpha`)** | Dùng `cost_complexity_pruning_path` vẽ đường cong Train vs CV theo `ccp_alpha` và chọn ngưỡng cắt tỉa hậu kỳ tối ưu |
 
-Mỗi thuật toán đã có phần ý tưởng, input, output, các bước trong notebook. Quy trình: baseline (Stratified 5-Fold và Repeated 5×3) → `GridSearchCV` cho cả 4 mô hình (`refit="f1"`, ghi nhận thêm recall, precision, ROC-AUC) → lưu pipeline bằng `joblib` (`lr/dt/rf/svm_best.joblib`).
+Trình bày đầy đủ lý thuyết phân lớp và thuật toán Cây quyết định (ý tưởng, Gini/Entropy, input, output, các bước thực hiện), vẽ cây quyết định tối ưu theo **ngưỡng lâm sàng thực tế**, xuất tập luật `IF-ELSE` bằng `export_text`, lưu các biến thể mô hình bằng `joblib` (`dt_baseline.joblib`, `dt_prepruned.joblib`, `dt_postpruned.joblib`, `dt_best.joblib`).
 
 ### Notebook 04 – Đánh giá & phân tích
-- Accuracy, Precision, **Recall**, F1, ROC-AUC, confusion matrix, ROC curve.
-- Bảng so sánh (mean ± std qua CV) và kết quả trên test độc lập.
-- Kiểm tra overfitting (train vs test).
-- Feature importance / permutation importance → yếu tố nguy cơ chính: `ST_Slope` (nổi bật nhất), `ChestPainType`, `Oldpeak`, `Sex`, `Cholesterol_missing`.
-- Phân tích ca False Negative, đánh đổi precision/recall.
+- Đánh giá và so sánh 3 biến thể Cây quyết định (Baseline vs Pre-pruned vs Post-pruned) trên tập test độc lập (`n = 184`): Accuracy, Precision, **Recall**, F1, ROC-AUC, confusion matrix, ROC/PR curve.
+- Bảng đối chiếu CV (`mean ± std`) và kết quả trên test độc lập.
+- Kiểm tra overfitting trước và sau cắt tỉa (so sánh khoảng cách Train vs Test).
+- Feature importance (`feature_importances_`) & `permutation_importance` trên Test → xác định yếu tố nguy cơ chính (`ST_Slope`, `ChestPainType`, `Oldpeak`, `ExerciseAngina`, `MaxHR`, `Cholesterol_missing`...).
+- Phân tích các ca False Negative theo **nhánh luật của cây** (bệnh nhân bị rơi vào nút lá nào), phân tích đánh đổi Precision–Recall theo ngưỡng xác suất (threshold tuning).
+- Kết luận, hạn chế (phương sai cao và ranh giới vuông góc trục của cây đơn lẻ; dữ liệu gộp từ nhiều nguồn; test nhỏ 184 mẫu; `Cholesterol_missing` có thể phản ánh nguồn thu thập; chưa kiểm chứng ngoài), hướng phát triển (Random Forest, Gradient Boosting/XGBoost).
 
 **Kết quả thực tế trên test (n = 184):**
 
-| Mô hình | Accuracy | Precision | Recall | F1 | ROC-AUC | FN |
-|---|---|---|---|---|---|---|
-| Logistic Regression | 0,891 | 0,887 | 0,922 | 0,904 | 0,934 | 8 |
-| Decision Tree | 0,794 | 0,820 | 0,804 | 0,812 | 0,861 | 20 |
-| Random Forest | 0,886 | 0,872 | **0,931** | 0,901 | 0,932 | 7 |
-| SVM (RBF) | **0,897** | **0,903** | 0,912 | **0,907** | **0,941** | 9 |
+| Biến thể Cây quyết định | Độ sâu | Số nút lá | Accuracy | Precision | Recall | F1 | ROC-AUC | FN |
+|---|---|---|---|---|---|---|---|---|
+| Baseline (Unpruned) | 12 | 107 | 73,91% | 78,12% | 73,53% | 75,76% | 73,96% | 27 |
+| Pre-pruned (`GridSearchCV`) | 4 | 15 | 79,35% | **82,00%** | 80,39% | 81,19% | 86,13% | 20 |
+| **Post-pruned (`ccp_alpha=0,0103`)** | **3** | **5** | **80,43%** | 78,45% | **89,22%** | **83,49%** | **86,88%** | **11** |
 
-Nhận xét: LR, RF, SVM tương đương nhau (chênh 1–3 ca trên 184 mẫu, chưa đủ để khẳng định mô hình tốt nhất); RF có Recall cao nhất, SVM tốt nhất về F1 và ROC-AUC; Decision Tree kém rõ rệt và overfit nhiều nhất.
-- Kết luận, hạn chế (dữ liệu gộp từ nhiều nguồn, Cholesterol thiếu ~19%, chưa kiểm chứng ngoài), hướng phát triển.
+Nhận xét: Cây mặc định overfit nặng (Gap AUC = 26,04%). Trên CV (5×3), Pre-pruned và Post-pruned tương đương nhau (`F1` 85,41% vs 85,61%; `Recall` 87,19% vs 86,87%); chênh lệch 9 ca trên Test nhỏ (184 mẫu) có thể do dao động chọn mẫu. Thống nhất chọn **Post-pruned** (`dt_best.joblib`) vì gọn (5 nút lá) và dễ diễn giải nhất.
+- Kết luận, hạn chế (cây đơn ranh giới vuông góc trục và xác suất rời rạc; dữ liệu gộp từ nhiều nguồn, Cholesterol thiếu ~19%, test nhỏ 184 mẫu, chưa kiểm chứng ngoài), hướng phát triển (Random Forest / XGBoost).
 
 ## 6. Lịch trình 8 ngày (08/12 → 16/12)
 
@@ -135,7 +134,7 @@ Nhận xét: LR, RF, SVM tương đương nhau (chênh 1–3 ca trên 184 mẫu,
 | Thành viên | Phần việc chính | Phần báo cáo |
 |---|---|---|
 | **TV1 – Dữ liệu** | NB01 (EDA), NB02 (tiền xử lý), xuất dữ liệu sạch | Mục 1, mục 2 |
-| **TV2 – Mô hình** | NB03: xây dựng, CV, tinh chỉnh LR, DT, RF, SVM | Mục 3 (lý thuyết + thuật toán) |
+| **TV2 – Mô hình** | NB03: xây dựng, CV, tinh chỉnh Decision Tree (Baseline, Pre-pruning, Post-pruning `ccp_alpha`), rút trích luật | Mục 3 (lý thuyết phân lớp + thuật toán Cây quyết định) |
 | **TV3 – Đánh giá & tổng hợp** | NB04: đánh giá, so sánh, giải thích; slide; ghép báo cáo, tài liệu tham khảo | Mục 4, 5, kết luận |
 
 Quy tắc phối hợp: họp ngắn cuối mỗi ngày (10–15 phút); thống nhất `random_state=42` và đường dẫn dữ liệu; mỗi người **đọc hiểu và có thể giải thích phần của hai người còn lại ở mức tổng quan** vì vấn đáp chiếm 50% điểm cá nhân.
@@ -156,7 +155,7 @@ Quy tắc phối hợp: họp ngắn cuối mỗi ngày (10–15 phút); thống
 - [ ] Số mẫu, số thuộc tính, mô tả thuộc tính
 - [ ] Mô tả kỹ thuật lấy mẫu
 - [ ] Xử lý thiếu, kiểu dữ liệu, nhiễu, chuẩn hóa, chuyển đổi
-- [ ] Giới thiệu kỹ thuật phân lớp + ≥ 4 thuật toán (ý tưởng, input, output, các bước)
+- [ ] Giới thiệu kỹ thuật phân lớp + thuật toán Cây quyết định (ý tưởng, input, output, các bước, Gini/Entropy, cắt tỉa)
 - [ ] Giới thiệu Python/scikit-learn + các bước + kết quả + phân tích
 - [ ] Biểu đồ/bảng kết quả, kết luận
 - [ ] Nêu hạn chế: test nhỏ (184), `Cholesterol_missing` có thể là dấu vết nguồn dữ liệu, điểm CV sau tinh chỉnh hơi lạc quan, chưa kiểm chứng ngoài

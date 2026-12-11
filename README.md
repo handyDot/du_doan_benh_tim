@@ -1,6 +1,6 @@
-# Dự đoán nguy cơ mắc bệnh tim bằng các thuật toán phân loại
+# Dự đoán nguy cơ mắc bệnh tim bằng thuật toán Cây quyết định
 
-Tiểu luận môn **Kho dữ liệu và Khai phá dữ liệu**. Dự án áp dụng kỹ thuật **phân lớp (classification)** để dự đoán một người có bệnh tim hay không, dựa trên các chỉ số lâm sàng. Mã nguồn viết bằng Python và chạy trên Jupyter Notebook
+Tiểu luận môn **Kho dữ liệu và Khai phá dữ liệu**. Dự án áp dụng kỹ thuật **phân lớp (classification)** với thuật toán **Cây quyết định (Decision Tree)** để dự đoán một người có bệnh tim hay không dựa trên các chỉ số lâm sàng và rút trích luật `IF-ELSE` dễ diễn giải. Mã nguồn viết bằng Python và chạy trên Jupyter Notebook.
 
 ## Dữ liệu
 
@@ -14,37 +14,37 @@ Tiểu luận môn **Kho dữ liệu và Khai phá dữ liệu**. Dự án áp d
 | Notebook                 | Nội dung                                                                                                                                                                                                     |
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `01_gioi_thieu_va_EDA`   | Từ điển dữ liệu, thống kê mô tả, phân bố nhãn, tương quan, phát hiện vấn đề chất lượng                                                                                                                       |
-| `02_tien_xu_ly`          | `0 → NaN`, cờ `Cholesterol_missing`, kiểm tra outlier (IQR, Z-score), chia train/test phân tầng 80/20, so sánh các cách điền thiếu, `Pipeline` + `ColumnTransformer` (median, StandardScaler, One-Hot)       |
-| `03_xay_dung_mo_hinh`    | Lý thuyết phân lớp, 4 thuật toán (Logistic Regression, Decision Tree, Random Forest, SVM-RBF), baseline bằng Repeated Stratified CV (5×3), tinh chỉnh `GridSearchCV` (refit theo F1), cây quyết định và luật |
-| `04_danh_gia_va_so_sanh` | Đánh giá trên test độc lập, ROC/PR, kiểm tra overfitting, permutation importance, phân tích False Negative                                                                                                   |
+| `02_tien_xu_ly`          | `0 → NaN`, cờ `Cholesterol_missing`, kiểm tra outlier (IQR, Z-score), chia train/test phân tầng 80/20, so sánh các cách điền thiếu, `Pipeline` + `ColumnTransformer` (median, One-Hot / 0-1; **bỏ `StandardScaler`** để giữ đơn vị y khoa thực cho luật cây) |
+| `03_xay_dung_mo_hinh`    | Lý thuyết phân lớp & chuyên sâu **Cây quyết định (CART)**; so sánh 3 chiến lược: cây mặc định (Baseline), tiền cắt tỉa (Pre-pruning qua `GridSearchCV`) và hậu cắt tỉa (Post-pruning qua `ccp_alpha`); trực quan hóa cây và rút trích luật `IF-ELSE` |
+| `04_danh_gia_va_so_sanh` | Đánh giá các biến thể Cây quyết định trên test độc lập, ROC/PR, kiểm tra overfitting trước/sau cắt tỉa, feature/permutation importance, phân tích False Negative theo nhánh luật và đánh đổi ngưỡng |
 
-Toàn bộ bước học tham số (imputer, scaler) nằm trong `Pipeline` và chỉ fit trên train để tránh rò rỉ dữ liệu.
+Toàn bộ bước học tham số (như điền giá trị thiếu bằng `SimpleImputer`) nằm trong `Pipeline` và chỉ fit trên train để tránh rò rỉ dữ liệu. Với Cây quyết định, thang đo gốc của biến số được giữ nguyên (không dùng `StandardScaler`) nhằm bảo toàn ngưỡng lâm sàng thực tế khi đọc luật.
 
 ## Kết quả chính (tập test độc lập, n = 184)
 
-| Mô hình             | Accuracy  | Precision | Recall    | F1        | ROC-AUC   | FN  |
-| ------------------- | --------- | --------- | --------- | --------- | --------- | --- |
-| Logistic Regression | 0,891     | 0,887     | 0,922     | 0,904     | 0,934     | 8   |
-| Decision Tree       | 0,794     | 0,820     | 0,804     | 0,812     | 0,861     | 20  |
-| Random Forest       | 0,886     | 0,872     | **0,931** | 0,901     | 0,932     | 7   |
-| SVM (RBF)           | **0,897** | **0,903** | 0,912     | **0,907** | **0,941** | 9   |
+| Biến thể Cây quyết định | Độ sâu | Số nút lá | Accuracy | Precision | Recall | F1 | ROC-AUC | FN |
+|---|---|---|---|---|---|---|---|---|
+| Baseline (Unpruned) | 12 | 107 | 73,91% | 78,12% | 73,53% | 75,76% | 73,96% | 27 |
+| Pre-pruned (`GridSearchCV`) | 4 | 15 | 79,35% | **82,00%** | 80,39% | 81,19% | 86,13% | 20 |
+| **Post-pruned (`ccp_alpha = 0,0103`)** | **3** | **5** | **80,43%** | 78,45% | **89,22%** | **83,49%** | **86,88%** | **11** |
 
-- Random Forest có Recall cao nhất (bỏ sót 7/102 ca bệnh). SVM dẫn đầu Accuracy, Precision, F1 và ROC-AUC.
-- Logistic Regression, Random Forest và SVM tương đương nhau; chênh lệch chỉ khoảng 1–3 ca trên 184 mẫu, nên chưa kết luận chắc mô hình nào tốt nhất. Decision Tree kém hơn rõ rệt và overfit nhiều nhất.
-- Yếu tố quan trọng nhất theo permutation importance: `ST_Slope`, sau đó là `ChestPainType`, `Oldpeak`, `Sex`.
+- Cắt tỉa giúp giảm overfitting rõ rệt: chênh lệch ROC-AUC giữa Train và Test giảm từ **26,04%** (Baseline) xuống **7,81%** (Pre-pruned) và **2,92%** (Post-pruned).
+- Trên Repeated Stratified CV (5×3), **Pre-pruned** (`Recall 87,19%`, `F1 85,41%`, `AUC 90,03%`) và **Post-pruned** (`Recall 86,87%`, `F1 85,61%`, `AUC 89,04%`) đạt hiệu năng **tương đương nhau**. Chênh lệch 9 ca trên 102 ca bệnh ở tập Test nhiều khả năng phản ánh biến động mẫu của tập Test nhỏ (184 mẫu).
+- Nhóm thống nhất chọn **Post-pruned (`ccp_alpha = 0,0103`)** làm mô hình đại diện (`dt_best.joblib`) vì cấu trúc rất gọn (3 tầng, 5 nút lá) với 3 đặc trưng cốt lõi (`ST_Slope_Up`, `ChestPainType_ASY`, `Oldpeak <= 0,45` mm), dễ giải thích cho người dùng lâm sàng.
 
 ## Hạn chế
 
-- Tập test nhỏ (184 mẫu), kết quả có thể dao động.
+- Cây quyết định đơn lẻ chia ranh giới vuông góc với trục tọa độ, nhạy cảm với biến động mẫu và xác suất dự đoán bị rời rạc theo số nút lá.
+- Tập test nhỏ (184 mẫu), kết quả có thể dao động; phần thử nghiệm ngưỡng xác suất trong NB04 chỉ minh họa sự đánh đổi Precision–Recall (không dùng để chọn ngưỡng trên Test).
 - Dữ liệu gộp từ nhiều nguồn; `Cholesterol_missing` có thể phản ánh nguồn thu thập chứ không phải yếu tố lâm sàng.
-- Siêu tham số được chọn trên cùng các fold CV, nên điểm CV sau tinh chỉnh hơi lạc quan.
 - Chưa kiểm chứng trên dữ liệu bên ngoài.
 
 ## Cấu trúc thư mục
 
 ```
 du_doan_benh_tim/
-├── KE_HOACH_DU_AN.md        # Kế hoạch chi tiết (8 ngày, nhóm 3 người)
+├── KE_HOACH_DU_AN.md                  # Kế hoạch chi tiết (8 ngày, nhóm 3 người)
+├── TONG_HOP_KIEN_THUC_VA_KY_THUAT.md  # Tổng hợp kiến thức & kỹ thuật từng notebook
 ├── README.md
 ├── requirements.txt
 ├── data/raw/heart.csv       # Dữ liệu gốc
